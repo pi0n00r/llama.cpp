@@ -1,7 +1,9 @@
 # LocalAI v4.12.1 with maintained llama.cpp
 
-This recipe produces a Linux amd64 LocalAI image with the maintained
-`pi0n00r/llama.cpp` backend installed as a system backend.
+This directory preserves the LocalAI source adapter for the maintained
+`pi0n00r/llama.cpp` backend. The authoritative build and publication recipe is
+the exact `pi0n00r/localai-runtime` commit recorded in `SOURCE.lock`; this
+source repository does not publish LocalAI images or aliases.
 
 `latest` is resolved once at preparation time. `SOURCE.lock` records the exact
 LocalAI source, upstream runtime image, llama.cpp source, ROCm base, gRPC builder,
@@ -21,7 +23,7 @@ the projector's actual audio capability for decision parsing. It includes the
 split realtime, prompt-cache, and slot-scheduler implementation files in
 LocalAI's guarded single-translation-unit gRPC build.
 
-Published tags:
+The authoritative runtime recipe publishes these tags:
 
 - `ghcr.io/pi0n00r/localai:v4.12.1-llama-d14460c1c`
 - `ghcr.io/pi0n00r/localai:v4.12.1-llama-latest`
