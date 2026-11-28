@@ -9,7 +9,7 @@
   "llama_cpp": {
     "requested_ref": "master",
     "repository": "https://github.com/pi0n00r/llama.cpp.git",
-    "commit": "72500667f88c6b7ed2e6ebbc308d8759a0a5afea"
+    "commit": "d14460c1c9b0a64f1f6bb3f1c15f1274d95ccfcf"
   },
   "target": {
     "platform": "linux/amd64",

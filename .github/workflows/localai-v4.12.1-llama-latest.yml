@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 180
     env:
       LOCALAI_COMMIT: ec9274027eadd552d56f2c6c1fe86cd9216a991a
-      LLAMA_COMMIT: 72500667f88c6b7ed2e6ebbc308d8759a0a5afea
+      LLAMA_COMMIT: d14460c1c9b0a64f1f6bb3f1c15f1274d95ccfcf
       BACKEND_REPOSITORY: ghcr.io/pi0n00r/localai-llama-backend
       RUNTIME_REPOSITORY: ghcr.io/pi0n00r/localai
       LOCALAI_RUNTIME: docker.io/localai/localai@sha256:ac48a6f50d9a7557df457c4abd886c0fd2eec74cc53265ecfce226393b6445f4
@@ -78,7 +78,7 @@ jobs:
             BUILDER_BASE_IMAGE=${{ env.GRPC_BUILDER }}
             BUILDER_TARGET=builder-prebuilt
           tags: |
-            ${{ env.BACKEND_REPOSITORY }}:v4.12.1-llama-72500667f
+            ${{ env.BACKEND_REPOSITORY }}:v4.12.1-llama-d14460c1c
             ${{ env.BACKEND_REPOSITORY }}:v4.12.1-llama-latest
 
       - name: Build and publish reproducible LocalAI runtime
@@ -97,7 +97,7 @@ jobs:
             LOCALAI_COMMIT=${{ env.LOCALAI_COMMIT }}
             LLAMA_COMMIT=${{ env.LLAMA_COMMIT }}
           tags: |
-            ${{ env.RUNTIME_REPOSITORY }}:v4.12.1-llama-72500667f
+            ${{ env.RUNTIME_REPOSITORY }}:v4.12.1-llama-d14460c1c
             ${{ env.RUNTIME_REPOSITORY }}:v4.12.1-llama-latest
 
       - name: Verify published runtime
@@ -121,7 +121,7 @@ jobs:
       - name: Retain build evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: localai-v4.12.1-llama-72500667f-evidence
+          name: localai-v4.12.1-llama-d14460c1c-evidence
           path: evidence
           if-no-files-found: error
           retention-days: 90
