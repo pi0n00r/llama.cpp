@@ -1,7 +1,8 @@
 diff --git a/backend/cpp/llama-cpp/Makefile b/backend/cpp/llama-cpp/Makefile
+index 3bce117..9a97548 100644
 --- a/backend/cpp/llama-cpp/Makefile
 +++ b/backend/cpp/llama-cpp/Makefile
-@@ -1,5 +1,5 @@
+@@ -1,6 +1,6 @@
  
 -LLAMA_VERSION?=c0fd78626405c6d9b934efef0ec7291fcc20e3d6
 -LLAMA_REPO?=https://github.com/ggerganov/llama.cpp
@@ -9,3 +10,46 @@ diff --git a/backend/cpp/llama-cpp/Makefile b/backend/cpp/llama-cpp/Makefile
 +LLAMA_REPO?=https://github.com/pi0n00r/llama.cpp.git
  
  CMAKE_ARGS?=
+ BUILD_TYPE?=
+diff --git a/backend/cpp/llama-cpp/grpc-server.cpp b/backend/cpp/llama-cpp/grpc-server.cpp
+index 21e556b..a9c8685 100644
+--- a/backend/cpp/llama-cpp/grpc-server.cpp
++++ b/backend/cpp/llama-cpp/grpc-server.cpp
+@@ -43,6 +43,18 @@
+ #if __has_include("server-stream.cpp")
+ #include "server-stream.cpp"
+ #endif
++// server-context.cpp owns realtime slots but current llama.cpp keeps their
++// implementation in a separate translation unit. The LocalAI gRPC backend
++// builds as one translation unit, so include those definitions when present.
++#if __has_include("server-realtime.cpp")
++#include "server-realtime.cpp"
++#endif
++// Prompt-cache and slot-scheduler implementations moved out of
++// server-context.cpp in newer llama.cpp. Keep them in this single-TU gRPC
++// backend when the split source is present.
++#if __has_include("server-slot-sched.cpp")
++#include "server-slot-sched.cpp"
++#endif
+ #if __has_include("server-decision.cpp")
+ #define LOCALAI_HAS_NATIVE_DECISIONS 1
+ #include "server-decision.cpp"
+@@ -3114,7 +3126,7 @@ public:
+ 
+             tasks.reserve(documents.size());
+             for (size_t i = 0; i < documents.size(); i++) {
+-                auto tmp = format_prompt_rerank(ctx_server.impl->model_tgt, ctx_server.impl->vocab, ctx_server.impl->mctx, request->query(), documents[i] LOCALAI_MTMD_INIT_OPT_ARG(ctx_server.impl->init_opt));
++                auto tmp = format_prompt_rerank(ctx_server.impl->model_tgt, ctx_server.impl->vocab, ctx_server.impl->mctx, request->query(), documents[i], {}, {} LOCALAI_MTMD_INIT_OPT_ARG(ctx_server.impl->init_opt));
+                 server_task task = server_task(SERVER_TASK_TYPE_RERANK);
+                 task.id = rd.queue_tasks.get_new_id();
+                 task.index = i;
+@@ -3430,7 +3442,8 @@ public:
+                 return grpc::Status(grpc::StatusCode::UNIMPLEMENTED,
+                     "This decision model requires an image-capable projector for image input");
+             }
+-            const auto questions = decision.parse_questions(body);
++            const auto questions = decision.parse_questions(
++                body, ctx_server.impl->mctx && mtmd_support_audio(ctx_server.impl->mctx));
+             std::vector<raw_buffer> files;
+             const json state = decision.parse_state(body, files);
+             if (context->IsCancelled()) {

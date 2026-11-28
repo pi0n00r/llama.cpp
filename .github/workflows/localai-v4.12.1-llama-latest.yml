@@ -25,12 +25,13 @@ jobs:
     timeout-minutes: 180
     env:
       LOCALAI_COMMIT: ec9274027eadd552d56f2c6c1fe86cd9216a991a
+      RUNTIME_RECIPE_COMMIT: 751afc4aab7c1b041ea53e277a59b94824c8325f
       LLAMA_COMMIT: d14460c1c9b0a64f1f6bb3f1c15f1274d95ccfcf
       BACKEND_REPOSITORY: ghcr.io/pi0n00r/localai-llama-backend
       RUNTIME_REPOSITORY: ghcr.io/pi0n00r/localai
       LOCALAI_RUNTIME: docker.io/localai/localai@sha256:ac48a6f50d9a7557df457c4abd886c0fd2eec74cc53265ecfce226393b6445f4
       ROCM_BASE: docker.io/rocm/dev-ubuntu-24.04@sha256:fe29799baf7b8db986a707110c15579dc0fb6e39d48973fbb82dfc33a0c7e179
-      GRPC_BUILDER: quay.io/go-skynet/ci-cache@sha256:f56be8225e04d41a5783ebb7a33e6c43ab75123680559909bdae2000d5d6e7b2
+      GRPC_BUILDER: quay.io/go-skynet/ci-cache@sha256:13a3ab082a9256c102e4adc07e05f6dbb563ec9ee87f097b5a044577e70a2dca
     steps:
       - name: Check out build recipe
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -44,12 +45,31 @@ jobs:
           git -C "$RUNNER_TEMP/LocalAI" fetch --depth 1 origin "$LOCALAI_COMMIT"
           git -C "$RUNNER_TEMP/LocalAI" checkout --detach FETCH_HEAD
           test "$(git -C "$RUNNER_TEMP/LocalAI" rev-parse HEAD)" = "$LOCALAI_COMMIT"
+          test "$(sha256sum "$GITHUB_WORKSPACE/integrations/localai/v4.12.1-llama-latest/localai-v4.12.1-llama.patch" | cut -d " " -f 1)" = \
+            "74d35beef6325ee075669557d18df1cf2d06df19a6698c6ec0a0c1402a11c29e"
           git -C "$RUNNER_TEMP/LocalAI" apply \
             "$GITHUB_WORKSPACE/integrations/localai/v4.12.1-llama-latest/localai-v4.12.1-llama.patch"
           grep -F "LLAMA_VERSION?=$LLAMA_COMMIT" \
             "$RUNNER_TEMP/LocalAI/backend/cpp/llama-cpp/Makefile"
           grep -F 'LLAMA_REPO?=https://github.com/pi0n00r/llama.cpp.git' \
             "$RUNNER_TEMP/LocalAI/backend/cpp/llama-cpp/Makefile"
+          git init "$RUNNER_TEMP/localai-runtime"
+          git -C "$RUNNER_TEMP/localai-runtime" remote add origin \
+            https://github.com/pi0n00r/localai-runtime.git
+          git -C "$RUNNER_TEMP/localai-runtime" fetch --depth 1 origin "$RUNTIME_RECIPE_COMMIT"
+          git -C "$RUNNER_TEMP/localai-runtime" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/localai-runtime" rev-parse HEAD)" = "$RUNTIME_RECIPE_COMMIT"
+          score_patch="$RUNNER_TEMP/localai-runtime/v4.12.1-llama-latest/0001-add-server-task-type-score-rebased.patch"
+          test "$(sha256sum "$score_patch" | cut -d " " -f 1)" = \
+            "8ca5d1ce9a01c2adbc2538f9eddd0e62a61c9beadbd1bcf0069f7e9919d6425b"
+          install -m 0644 "$score_patch" \
+            "$RUNNER_TEMP/LocalAI/backend/cpp/llama-cpp/patches/0001-add-server-task-type-score.patch"
+          test "$(sha256sum "$RUNNER_TEMP/LocalAI/backend/cpp/llama-cpp/patches/0002-add-server-task-type-tts.patch" | cut -d " " -f 1)" = \
+            "e3ccc3ebb172411553b943b7ea5ce6079845f2bc2cce62c17b767cffdbad0d57"
+          rm "$RUNNER_TEMP/LocalAI/backend/cpp/llama-cpp/patches/0002-add-server-task-type-tts.patch"
+          git -C "$RUNNER_TEMP/LocalAI" diff --check -- \
+            backend/cpp/llama-cpp/Makefile \
+            backend/cpp/llama-cpp/grpc-server.cpp
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435

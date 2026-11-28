@@ -11,11 +11,29 @@
     "repository": "https://github.com/pi0n00r/llama.cpp.git",
     "commit": "d14460c1c9b0a64f1f6bb3f1c15f1274d95ccfcf"
   },
+  "localai_source_patch": {
+    "path": "localai-v4.12.1-llama.patch",
+    "sha256": "74d35beef6325ee075669557d18df1cf2d06df19a6698c6ec0a0c1402a11c29e",
+    "purpose": "Pin the maintained llama.cpp source and adapt rerank, decision audio, realtime, prompt cache, and slot scheduling to the current server API"
+  },
+  "compatibility_patch": {
+    "repository": "https://github.com/pi0n00r/localai-runtime.git",
+    "commit": "751afc4aab7c1b041ea53e277a59b94824c8325f",
+    "path": "v4.12.1-llama-latest/0001-add-server-task-type-score-rebased.patch",
+    "sha256": "8ca5d1ce9a01c2adbc2538f9eddd0e62a61c9beadbd1bcf0069f7e9919d6425b",
+    "purpose": "Rebase LocalAI v4.12.1 score-task support onto the pinned llama.cpp commit"
+  },
+  "native_tts_replacement": {
+    "retired_localai_patch": "0002-add-server-task-type-tts.patch",
+    "retired_patch_sha256": "e3ccc3ebb172411553b943b7ea5ce6079845f2bc2cce62c17b767cffdbad0d57",
+    "llama_cpp_commit": "5c0b49a23",
+    "reason": "The pinned llama.cpp ancestry contains the native TTS implementation"
+  },
   "target": {
     "platform": "linux/amd64",
     "build_type": "hipblas",
     "amdgpu_targets": ["gfx1151"],
     "rocm_base": "docker.io/rocm/dev-ubuntu-24.04@sha256:fe29799baf7b8db986a707110c15579dc0fb6e39d48973fbb82dfc33a0c7e179",
-    "grpc_builder": "quay.io/go-skynet/ci-cache@sha256:f56be8225e04d41a5783ebb7a33e6c43ab75123680559909bdae2000d5d6e7b2"
+    "grpc_builder": "quay.io/go-skynet/ci-cache@sha256:13a3ab082a9256c102e4adc07e05f6dbb563ec9ee87f097b5a044577e70a2dca"
   }
 }
