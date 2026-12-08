@@ -18,15 +18,16 @@ concurrency:
 jobs:
   package:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       SOURCE_SHA: 42dd6e4c413d3b0defa890b5c8dbf808ec712962
       ROCM_VERSION: 10.1.0
       PACKAGE_NAME: llama-v1.1.1-bin-linux-rocm-10.1-gfx1151-x64
     steps:
       - name: Check out exact release source
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          repository: pi0n00r/llama.cpp
           ref: 42dd6e4c413d3b0defa890b5c8dbf808ec712962
           fetch-depth: 0
           persist-credentials: false
@@ -39,7 +40,7 @@ jobs:
           grep -q 'direct_host_access = integrated && !ggml_cuda_is_gfx1151' ggml/src/ggml-cuda/ggml-cuda.cu
 
       - name: Free build disk space
-        uses: ggml-org/free-disk-space@v1.3.1
+        uses: ggml-org/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
         with:
           tool-cache: true
 
@@ -92,7 +93,10 @@ jobs:
           test -x build/bin/llama-server
           test -x build/bin/llama-cli
           test -f build/bin/libggml-hip.so
-          build/bin/llama-server --version | tee "$RUNNER_TEMP/llama-version.txt"
+          build/bin/llama-server --version 2>&1 | tee "$RUNNER_TEMP/llama-version.txt"
+          test -s "$RUNNER_TEMP/llama-version.txt"
+          grep -F "version: 1.1.1 (build" "$RUNNER_TEMP/llama-version.txt"
+          grep -F "commit ${SOURCE_SHA:0:9}" "$RUNNER_TEMP/llama-version.txt"
           ldd build/bin/llama-server | tee "$RUNNER_TEMP/server-ldd.txt"
           ldd build/bin/libggml-hip.so | tee "$RUNNER_TEMP/hip-ldd.txt"
           if grep -q 'not found' "$RUNNER_TEMP/server-ldd.txt" "$RUNNER_TEMP/hip-ldd.txt"; then
@@ -103,13 +107,36 @@ jobs:
           cp "$RUNNER_TEMP/llama-version.txt" build/bin/BUILD-VERSION.txt
           printf 'source_sha=%s\nrocm_version=%s\ngpu_target=gfx1151\nplatform=linux-x86_64\nbuild_type=Release\n' \
             "$SOURCE_SHA" "$ROCM_VERSION" > build/bin/BUILD-MANIFEST.txt
-          tar -C build/bin --transform="s,^,${PACKAGE_NAME}/," -czf "${PACKAGE_NAME}.tar.gz" .
-          tar -tzf "${PACKAGE_NAME}.tar.gz" > /dev/null
+          package_staging="$RUNNER_TEMP/package-staging/$PACKAGE_NAME"
+          mkdir -p "$package_staging"
+          cp -a build/bin/. "$package_staging/"
+          tar -C "$RUNNER_TEMP/package-staging" -czf "${PACKAGE_NAME}.tar.gz" "$PACKAGE_NAME"
+          mkdir -p "$RUNNER_TEMP/package-readback"
+          tar -xzf "${PACKAGE_NAME}.tar.gz" -C "$RUNNER_TEMP/package-readback"
+          unpacked="$RUNNER_TEMP/package-readback/$PACKAGE_NAME"
+          test -x "$unpacked/llama-server"
+          test -x "$unpacked/llama-cli"
+          test -f "$unpacked/libggml-hip.so"
+          while IFS= read -r -d '' link; do
+            if [ ! -e "$link" ]; then
+              echo "Broken package symlink: $link" >&2
+              exit 1
+            fi
+          done < <(find "$unpacked" -type l -print0)
+          grep -Fx "source_sha=$SOURCE_SHA" "$unpacked/BUILD-MANIFEST.txt"
+          "$unpacked/llama-server" --version 2>&1 | tee "$RUNNER_TEMP/package-version.txt"
+          grep -F "commit ${SOURCE_SHA:0:9}" "$RUNNER_TEMP/package-version.txt"
+          ldd "$unpacked/llama-server" | tee "$RUNNER_TEMP/unpacked-server-ldd.txt"
+          ldd "$unpacked/libggml-hip.so" | tee "$RUNNER_TEMP/unpacked-hip-ldd.txt"
+          if grep -q 'not found' "$RUNNER_TEMP/unpacked-server-ldd.txt" "$RUNNER_TEMP/unpacked-hip-ldd.txt"; then
+            echo 'Unresolved shared library in extracted package' >&2
+            exit 1
+          fi
           sha256sum "${PACKAGE_NAME}.tar.gz" > SHA256SUMS
           cat SHA256SUMS
 
       - name: Upload package and checksum
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fork-rocm-gfx1151-package
           path: |
