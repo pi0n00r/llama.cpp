@@ -127,8 +127,12 @@ jobs:
           "$unpacked/llama-server" --version 2>&1 | tee "$RUNNER_TEMP/package-version.txt"
           grep -F "commit ${SOURCE_SHA:0:9}" "$RUNNER_TEMP/package-version.txt"
           ldd "$unpacked/llama-server" | tee "$RUNNER_TEMP/unpacked-server-ldd.txt"
-          ldd "$unpacked/libggml-hip.so" | tee "$RUNNER_TEMP/unpacked-hip-ldd.txt"
-          if grep -q 'not found' "$RUNNER_TEMP/unpacked-server-ldd.txt" "$RUNNER_TEMP/unpacked-hip-ldd.txt"; then
+          : > "$RUNNER_TEMP/unpacked-libraries-ldd.txt"
+          while IFS= read -r -d '' library; do
+            ldd "$library" | tee -a "$RUNNER_TEMP/unpacked-libraries-ldd.txt"
+          done < <(find "$unpacked" -type f -name '*.so*' -print0)
+          test -s "$RUNNER_TEMP/unpacked-libraries-ldd.txt"
+          if grep -q 'not found' "$RUNNER_TEMP/unpacked-server-ldd.txt" "$RUNNER_TEMP/unpacked-libraries-ldd.txt"; then
             echo 'Unresolved shared library in extracted package' >&2
             exit 1
           fi
