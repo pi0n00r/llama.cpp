@@ -1,3 +1,9 @@
+// AI-NOTICE:Schema-Version=0.1
+// AI-NOTICE:License=MIT
+// AI-NOTICE:Project=llama.cpp
+// AI-NOTICE:Repository=https://github.com/pi0n00r/llama.cpp
+// AI-NOTICE:Author=pi0n00r
+
 #include "testing.h"
 
 #include "../tools/server/server-chat.h"
@@ -1094,17 +1100,17 @@ static void test_lru_cache_contract(testing & t) {
     server_slot_sched scheduler;
     scheduler.slot_prompt_similarity = 0.5f;
     std::vector<server_slot_info> slots = {{0, nullptr, false, 1, &prompt}};
-    auto plan = scheduler.select(slots, task, {});
+    server_prompt_cache cache(1, 100);
+    auto plan = scheduler.select(slots, task, {}, &cache);
     t.assert_true("unrelated prompt is LRU victim", plan.selected_by_lru);
     t.assert_true("LRU requests cache lookup", plan.update_cache);
-    server_prompt_cache cache(1, 100);
     t.assert_true("empty cache reports no match", cache.load(prompt, task.tokens, {}, nullptr, nullptr, 0) == SERVER_PROMPT_CACHE_LOAD_RESULT_NO_MATCH);
     task.tokens = server_tokens(llama_tokens{1, 2, 3, 4}, false);
-    plan = scheduler.select(slots, task, {});
+    plan = scheduler.select(slots, task, {}, &cache);
     t.assert_true("similar prompt is not LRU", !plan.selected_by_lru);
     task.id_slot = 0;
     slots[0].is_processing = true;
-    plan = scheduler.select(slots, task, {});
+    plan = scheduler.select(slots, task, {}, &cache);
     t.assert_true("busy explicit slot remains untouched", !plan.selected_by_lru && !plan.update_cache);
 }
 
