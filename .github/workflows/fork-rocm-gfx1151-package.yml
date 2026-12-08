@@ -1,0 +1,120 @@
+# AI-NOTICE:Schema-Version=0.1
+# AI-NOTICE:License=MIT
+# AI-NOTICE:Project=llama.cpp
+# AI-NOTICE:Repository=https://github.com/pi0n00r/llama.cpp
+
+name: Fork ROCm gfx1151 package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-rocm-gfx1151-package
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      SOURCE_SHA: 42dd6e4c413d3b0defa890b5c8dbf808ec712962
+      ROCM_VERSION: 10.1.0
+      PACKAGE_NAME: llama-v1.1.1-bin-linux-rocm-10.1-gfx1151-x64
+    steps:
+      - name: Check out exact release source
+        uses: actions/checkout@v4
+        with:
+          ref: 42dd6e4c413d3b0defa890b5c8dbf808ec712962
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify source identity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git status --short
+          grep -q 'direct_host_access = integrated && !ggml_cuda_is_gfx1151' ggml/src/ggml-cuda/ggml-cuda.cu
+
+      - name: Free build disk space
+        uses: ggml-org/free-disk-space@v1.3.1
+        with:
+          tool-cache: true
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build python3-venv
+          python3 -m venv "$RUNNER_TEMP/rocm"
+          "$RUNNER_TEMP/rocm/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/rocm/bin/python" -m pip install \
+            --index-url https://stable.repo.amd.com/rocm/whl-next/ \
+            "rocm[libraries,devel,device-gfx1151]==${ROCM_VERSION}"
+          rocm_root=$("$RUNNER_TEMP/rocm/bin/rocm-sdk" path --root)
+          {
+            echo "ROCM_PATH=$rocm_root"
+            echo "HIP_PATH=$rocm_root"
+            echo "CMAKE_PREFIX_PATH=$("$RUNNER_TEMP/rocm/bin/rocm-sdk" path --cmake)"
+            echo "LD_LIBRARY_PATH=$rocm_root/lib:${LD_LIBRARY_PATH:-}"
+          } >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/rocm/bin/rocm-sdk" path --bin >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/rocm/bin" >> "$GITHUB_PATH"
+
+      - name: Build Linux ROCm package
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_HIP_COMPILER="$(hipconfig -l)/clang" \
+            -DCMAKE_INSTALL_RPATH='$ORIGIN' \
+            -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+            -DGGML_HIP=ON \
+            -DHIP_PLATFORM=amd \
+            -DGPU_TARGETS=gfx1151 \
+            -DGGML_BACKEND_DL=ON \
+            -DGGML_NATIVE=OFF \
+            -DLLAMA_BUILD_IS_DEV=OFF \
+            -DLLAMA_BUILD_SERVER=ON \
+            -DLLAMA_BUILD_TOOLS=ON \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_USE_PREBUILT_UI=OFF \
+            -DLLAMA_BUILD_UI=OFF
+          cmake --build build --parallel 4
+
+      - name: Verify and pack
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -x build/bin/llama-server
+          test -x build/bin/llama-cli
+          test -f build/bin/libggml-hip.so
+          build/bin/llama-server --version | tee "$RUNNER_TEMP/llama-version.txt"
+          ldd build/bin/llama-server | tee "$RUNNER_TEMP/server-ldd.txt"
+          ldd build/bin/libggml-hip.so | tee "$RUNNER_TEMP/hip-ldd.txt"
+          if grep -q 'not found' "$RUNNER_TEMP/server-ldd.txt" "$RUNNER_TEMP/hip-ldd.txt"; then
+            echo 'Unresolved shared library' >&2
+            exit 1
+          fi
+          cp LICENSE build/bin/LICENSE
+          cp "$RUNNER_TEMP/llama-version.txt" build/bin/BUILD-VERSION.txt
+          printf 'source_sha=%s\nrocm_version=%s\ngpu_target=gfx1151\nplatform=linux-x86_64\nbuild_type=Release\n' \
+            "$SOURCE_SHA" "$ROCM_VERSION" > build/bin/BUILD-MANIFEST.txt
+          tar -C build/bin --transform="s,^,${PACKAGE_NAME}/," -czf "${PACKAGE_NAME}.tar.gz" .
+          tar -tzf "${PACKAGE_NAME}.tar.gz" > /dev/null
+          sha256sum "${PACKAGE_NAME}.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Upload package and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: fork-rocm-gfx1151-package
+          path: |
+            ${{ env.PACKAGE_NAME }}.tar.gz
+            SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
