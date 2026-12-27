@@ -34,6 +34,17 @@ with the release manifest.
 
 ## Acceptance
 
+### Current upstream catch-up compatibility
+
+LocalAI upstream `a983a1d4a117be3d4e90cdf99d950795f672039a` pins its
+backend series to llama.cpp `a1798caa4710c4e0a59bdad63f2e8aae69e1b65f`.
+That series is not interchangeable with the llama.cpp catch-up through
+`fd36a77cf9f29abaabf0ab43dbd0667110077e15`: its first score-task patch
+already rejects, and a diagnostic continuation encounters further rejects.
+Resolving `master` identifies source; it does not establish compatibility
+with a particular LocalAI patch series. Keep the qualified runtime source
+pair pinned until the complete backend series and hardware checks pass.
+
 A candidate is not qualified merely because it compiles. Before promotion on
 gfx1151 it must pass:
 
